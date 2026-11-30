@@ -457,9 +457,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--ai-provider",
-        choices=["gemini", "nvidia", "vllm"],
+        choices=["gemini", "nvidia", "vllm", "openai"],
         default=AI_PROVIDER,
-        help="AI provider for video analysis (gemini, nvidia, or self-hosted vllm).",
+        help="AI provider for video analysis (gemini, nvidia, self-hosted vllm, or a generic OpenAI-compatible endpoint).",
     )
     p.add_argument(
         "--nvidia-model",
@@ -960,4 +960,7 @@ def build_config(argv: list[str] | None = None) -> SimpleNamespace:
     if cfg.ai_provider == "vllm" and (not cfg.load_gemini_json or cfg.voiceover):
         from clipping.providers.config import vllm_config_values
         vars(cfg).update(vllm_config_values(vars(args)))
+    elif cfg.ai_provider == "openai" and (not cfg.load_gemini_json or cfg.voiceover):
+        from clipping.providers.config import openai_compat_config_values
+        vars(cfg).update(openai_compat_config_values(vars(args)))
     return cfg

@@ -24,7 +24,7 @@ def _positive_int(value):
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
-def _local_prompt(prompt):
+def local_prompt(prompt):
     # Only change the template, never replace strings inside user transcripts.
     instruction, separator, transcript = prompt.partition("\nTranskrip:\n")
     instruction = instruction.replace(
@@ -448,7 +448,7 @@ class VllmProvider:
                     )
                 return [
                     {"role": "system", "content": system_message + bounds},
-                    {"role": "user", "content": _local_prompt(chunk_prompt)},
+                    {"role": "user", "content": local_prompt(chunk_prompt)},
                 ]
 
             def fits(window):
@@ -547,7 +547,7 @@ class VllmProvider:
         )
         messages = [
             {"role": "system", "content": system_message},
-            {"role": "user", "content": _local_prompt(prompt)},
+            {"role": "user", "content": local_prompt(prompt)},
         ]
         chunking = shortlist or bool(getattr(self.cfg, "vllm_chunk_transcript", False))
         started = self._clock()

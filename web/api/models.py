@@ -57,6 +57,7 @@ class AIProvider(str, enum.Enum):
     GEMINI = "gemini"
     NVIDIA = "nvidia"
     VLLM = "vllm"
+    OPENAI = "openai"
 
 
 class WhisperDevice(str, enum.Enum):

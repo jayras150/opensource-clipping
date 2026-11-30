@@ -178,6 +178,58 @@ The **Clipping Studio** is a browser-based dashboard hosted for free on **GitHub
 
 ---
 
+## ☁️ Cloud Rendering (VPS orchestrator + Vast.ai GPU)
+
+Instead of a laptop or a Kaggle session, you can render on a rented GPU and keep the dashboard in your browser. A small FastAPI **orchestrator** runs on a cheap VPS, creates a Vast.ai instance per job, and destroys it once results are uploaded to S3/R2.
+
+```text
+web/dashboard ──► orchestrator (VPS) ──► Vast.ai GPU worker
+                        │                       │
+                        └──► S3 / R2 ◄──────────┘
+```
+
+The local pipeline (`main.py`, `web/api/`) is untouched — this is a separate entry point for the new **Cloud Jobs** page in the dashboard.
+
+### 1. Build and publish the worker image
+
+```bash
+docker build -f Dockerfile.worker -t osc-worker:local .   # local check
+```
+
+On GitHub, set repository secrets `DOCKER_USERNAME` and `DOCKER_PAT` (Docker Hub token with read/write). A push to `main` runs [`.github/workflows/docker-vast-worker.yml`](.github/workflows/docker-vast-worker.yml), which builds `Dockerfile.worker` and pushes `docker.io/<user>/osc-worker:latest`.
+
+### 2. Configure the orchestrator
+
+```bash
+cp .env.sample .env
+```
+
+Fill in:
+
+| Variable | Meaning |
+|---|---|
+| `VAST_API_KEY` | Vast.ai API key — creates and destroys instances |
+| `VAST_IMAGE` | `docker.io/<user>/osc-worker:latest` from step 1 |
+| `ORCHESTRATOR_URL` | **Public** HTTPS URL of the orchestrator (the GPU calls it back) |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | S3 or Cloudflare R2 bucket for results |
+| `PRESIGNED_TTL` | Download URL lifetime, default `3600` s |
+| `TTL`, `HEARTBEAT_TIMEOUT`, `HEALTH_CHECK_INTERVAL` | Watchdog limits that reclaim stuck instances |
+
+### 3. Run it
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r orchestrator/requirements.txt
+set -a; . ./.env; set +a
+uvicorn orchestrator.server:app --host 0.0.0.0 --port 8000
+```
+
+Then open **Cloud Jobs** in the dashboard, paste a video URL, and launch. The card moves through `provisioning → running → completed`; **Cancel** destroys the GPU immediately, and completed jobs show playable clips from presigned URLs.
+
+Instances are destroyed after upload, on cancel, on TTL expiry, or when a worker stops sending heartbeats — a GPU is never left running by a crashed job. Full deployment, the job lifecycle and the anti-leak watchdog are documented in **[docs/cloud.md](docs/cloud.md)**.
+
+---
+
 ## 🚀 Local Quick Start
 
 Base dependencies remain in `requirements.txt` at the repository root. Specialized profiles and constraints are grouped in [requirements/](requirements/README.md).
@@ -634,6 +686,9 @@ opensource-clipping/
 │   ├── runner.py            # Pipeline orchestrator
 │   └── studio/              # Video render engine modules
 ├── facebook_uploader/       # Facebook Pages Reels upload & scheduling
+├── orchestrator/            # Cloud control plane: Vast.ai + S3/R2 (see docs/cloud.md)
+├── worker/                  # GPU container entry point (on-start.sh, pipeline, upload)
+├── Dockerfile.worker        # Vast.ai worker image (built by GitHub Actions)
 ├── web/                     # Web API and React Dashboard
 ├── youtube_tracker/         # YouTube Tracker Web App
 └── youtube_uploader/        # YouTube upload & scheduling logic

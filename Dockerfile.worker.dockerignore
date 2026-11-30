@@ -1,0 +1,10 @@
+# Scoped to Dockerfile.worker (BuildKit reads <Dockerfile>.dockerignore).
+# Keeps the build context to clipping/ + worker/ + assets/bgm/ + requirements.
+*
+!clipping/
+!worker/
+!requirements-worker.txt
+!assets/bgm/
+
+**/__pycache__
+**/*.pyc

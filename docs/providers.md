@@ -1,6 +1,6 @@
 # AI providers
 
-The application supports `gemini` (default), `nvidia`, and `vllm`. vLLM is a separate, self-hosted model server; installing the application installs its HTTP client, not the model server. Ollama is deferred.
+The application supports `gemini` (default), `nvidia`, `vllm`, and `openai` (a generic OpenAI-compatible endpoint). vLLM is a separate, self-hosted model server; installing the application installs its HTTP client, not the model server. Ollama is deferred.
 
 For the experimental single-GPU Kaggle setup, start with [Gemma 4 Q4 on Kaggle](KAGGLE_VLLM.md) and its [notebook](../notebooks/kaggle-vllm-gemma4.ipynb), or enable `START_LOCAL_VLLM=True` in the [regular Studio notebook](../notebooks/kaggle-studio-server.ipynb). Both notebooks prepare Python 3.12 separately when the kernel is Python 3.13. The supplied T4 log confirms the dedicated notebook completed one short-transcript evaluation after the attention workaround, with one returned clip and no metadata warnings. The new combined Studio flow, full video pipeline and regression suite still need validation in Kaggle. No tests, dependency installation, or inference were run on the development PC, as requested.
 
@@ -29,6 +29,43 @@ This starts with one clip and keeps Whisper off the GPU occupied by vLLM. CPU tr
 Studio offers vLLM, a model/alias field and an output-token budget in New Job. Settings displays the operator's model/token defaults and whether authentication is configured. Endpoint, key, context ceiling and timeout are supplied by the **backend operator's environment**, not by job payloads or public Settings. Restart the backend after changing its environment. Cached jobs can reuse results without a running model server. The existing `/api/ready` remains a renderer/dependency probe and does not contact LLM providers.
 
 Compose forwards the same variables to the backend and defaults its endpoint to `http://host.docker.internal:8001` using a host-gateway mapping. The server must listen on an interface reachable from the container; a loopback-only Kaggle helper is for same-host notebook processes. Set an explicit private endpoint for remote serving. Compose does not install/start a vLLM server.
+
+## Endpoint OpenAI-compatible (generic `openai`)
+
+Use `--ai-provider openai` for any server implementing only the standard OpenAI chat contract (OpenAI, OpenRouter, Together, Groq, DeepInfra, LM Studio, Ollama `/v1`, vLLM, self-hosted gateways). This transport calls `/v1/chat/completions` and nothing else: no `/tokenize` preflight, no `/v1/models` probe, no `extra_body` vendor fields.
+
+| Environment variable | Default | Purpose |
+|---|---|---|
+| `OPENAI_COMPAT_BASE_URL` (fallback `OPENAI_BASE_URL`) | none, **required** | Endpoint root or `/v1`; `https://api.openai.com/v1` style |
+| `OPENAI_COMPAT_MODEL` | none, **required** | Served model name/alias; no built-in default |
+| `OPENAI_COMPAT_API_KEY` (fallback `OPENAI_API_KEY`) | empty | Sent as bearer token; a non-secret placeholder is used when empty |
+| `OPENAI_COMPAT_MAX_TOKENS` | `4096` | Output budget per request |
+| `OPENAI_COMPAT_TIMEOUT` | `900` | Overall analysis/retry deadline in seconds |
+
+There are no CLI flags for these values: like vLLM, the endpoint/key/model belong to the **operator's environment**, not to job payloads. `OPENAI_COMPAT_*` always wins over the generic `OPENAI_BASE_URL`/`OPENAI_API_KEY`, so a machine-wide cloud key cannot silently hijack a scoped deployment.
+
+```bash
+OPENAI_COMPAT_BASE_URL=https://api.openai.com/v1 \
+OPENAI_COMPAT_MODEL=gpt-4o-mini \
+OPENAI_COMPAT_API_KEY=sk-... \
+python main.py --url "VIDEO_URL" --ai-provider openai --clips 1
+```
+
+Behavior: one chat request per attempt, at most three attempts across transient `408/429/5xx` and invalid-output repair. `response_format: json_schema` is requested first; if the server answers `400/404/422` the same prompt is retried once with `response_format: json_object` and `ai_run_meta.json` records `"schema_downgraded": true`. Timeouts and `finish_reason=length` fail clearly; there is no silent truncation and **no cloud fallback**.
+
+### What works over plain OpenAI-compatible vs. what needs a dedicated path
+
+| Capability | Pure OpenAI-compatible | Needs the dedicated path |
+|---|---|---|
+| Transcript analysis (`generate_clips`) | Yes — chat completion + `response_format` | — |
+| Voiceover script (`generate_text`) | Yes — plain chat completion | — |
+| OpenAI, OpenRouter, Together, Groq, DeepInfra, LM Studio, Ollama `/v1`, vLLM | Yes, when the server implements `response_format` | — |
+| Models/gateways without any `response_format` | No | No path yet; the 400 is surfaced with a clear message |
+| NVIDIA NIM (`nvext.guided_json`, `thinking`) | No | `--ai-provider nvidia` |
+| Gemini (`google.genai`, `response_schema` v1beta, fallback model) | No | `--ai-provider gemini` |
+| vLLM advanced features (`/tokenize` budget preflight, `enable_thinking`, shortlist/chunked) | No | `--ai-provider vllm` |
+| Audio / multimodal input | Not used — the pipeline sends text transcripts | TTS stays `edge-tts`, not an LLM |
+| Streaming / tool calling | Not used | Confirmed no call sites |
 
 ## Quick Start and Lib notebooks
 

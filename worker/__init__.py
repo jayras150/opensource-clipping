@@ -1,0 +1,1 @@
+"""worker — runtime cloud untuk clipping pipeline (Vast.ai GPU + S3/R2)."""

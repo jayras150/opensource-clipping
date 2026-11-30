@@ -1,0 +1,1 @@
+"""orchestrator — VPS control plane for cloud clipping jobs (Vast.ai + S3/R2)."""

@@ -81,6 +81,67 @@ export async function changeYoutubeCookies(file) {
   return res.json()
 }
 
+// --- Cloud jobs (VPS orchestrator, see orchestrator/server.py) ---
+// Default relative path keeps the Vite proxy / same-origin nginx rewrite working.
+const CLOUD_API_BASE = import.meta.env.VITE_CLOUD_API_BASE || '/api/cloud'
+
+export async function createCloudJob({ url, config = {} }) {
+  const res = await fetch(`${CLOUD_API_BASE}/jobs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url, config }),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.detail || 'Failed to create cloud job')
+  }
+  return res.json()
+}
+
+export async function fetchCloudJob(jobId) {
+  const res = await fetch(`${CLOUD_API_BASE}/jobs/${jobId}`)
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.detail || 'Cloud job not found')
+  }
+  return res.json()
+}
+
+export async function deleteCloudJob(jobId) {
+  const res = await fetch(`${CLOUD_API_BASE}/jobs/${jobId}`, { method: 'DELETE' })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.detail || 'Failed to cancel cloud job')
+  }
+  return res.json()
+}
+
+export async function retryCloudJob(jobId) {
+  const res = await fetch(`${CLOUD_API_BASE}/jobs/${jobId}/retry`, { method: 'POST' })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.detail || 'Failed to retry cloud job')
+  }
+  return res.json()
+}
+
+export async function downloadCloudJob(jobId) {
+  const res = await fetch(`${CLOUD_API_BASE}/jobs/${jobId}/download`)
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.detail || 'Download not ready')
+  }
+  return res.json()
+}
+
+export async function fetchCloudHealth() {
+  const res = await fetch(`${CLOUD_API_BASE}/health`)
+  if (!res.ok) throw new Error('Cloud health check failed')
+  return res.json()
+}
+
+export const CLOUD_TERMINAL_STATES = ['completed', 'failed', 'cancelled']
+
 export function createSSEConnection(jobId, onMessage) {
   const eventSource = new EventSource(`${API_BASE}/jobs/${jobId}/status`)
 

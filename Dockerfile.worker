@@ -1,0 +1,22 @@
+# Base image: CUDA 12.4 runtime (python3 + ffmpeg).
+# Only the standalone worker runs here; no Node, uvicorn or web assets.
+FROM nvidia/cuda:12.4.1-cudnn9-runtime-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip ffmpeg git curl ca-certificates libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
+
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY requirements-worker.txt /app/requirements-worker.txt
+RUN pip3 install --no-cache-dir -r requirements-worker.txt
+
+# The pipeline package and its runtime assets live outside worker/; the worker
+# imports `clipping`, so both must ship in the image.
+COPY clipping/ /app/clipping/
+COPY worker/ /app/worker/
+COPY assets/bgm/ /app/assets/bgm/
+
+CMD ["bash", "/app/worker/on-start.sh"]

@@ -23,6 +23,10 @@ def validate_analysis_config(cfg, *, probe=False, check_cache=True):
             with VllmProvider.from_cfg(cfg) as local:
                 local.validate()
         return
+    if provider == "openai":
+        from .config import openai_compat_config_values
+        openai_compat_config_values(vars(cfg))
+        return
     if provider not in {"gemini", "nvidia"}:
         raise ProviderConfigError("AI provider tidak dikenal.")
     if voiceover and not getattr(cfg, "api_key_gemini", ""):

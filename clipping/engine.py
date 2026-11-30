@@ -977,12 +977,31 @@ def analyze_with_vllm(transkrip_lengkap: str, cfg) -> list[dict]:
         )
 
 
+def analyze_with_openai(transkrip_lengkap: str, cfg) -> list[dict]:
+    """Analyze through a generic OpenAI-compatible endpoint, with no cloud fallback."""
+    from clipping.providers.openai_compat import OpenAICompatibleProvider
+    from clipping.providers.schema import build_clips_schema
+
+    prompt = get_analysis_prompt(transkrip_lengkap, cfg.jumlah_clip, cfg.durasi_hook, cfg=cfg)
+    with OpenAICompatibleProvider.from_cfg(cfg) as provider:
+        return provider.generate_clips(
+            prompt,
+            build_clips_schema(TARGET_ACCOUNTS),
+            transcript=transkrip_lengkap,
+            requested_clips=cfg.jumlah_clip,
+            min_duration=MIN_CLIP_DURATION,
+            max_duration=MAX_CLIP_DURATION,
+        )
+
+
 def analyze_with_ai(transkrip_lengkap: str, cfg) -> list[dict]:
     """Dispatch analysis; retain legacy NVIDIA-to-Gemini fallback only."""
     cfg.ai_run_meta = None
     provider = getattr(cfg, "ai_provider", "gemini")
     if provider == "vllm":
         return analyze_with_vllm(transkrip_lengkap, cfg)
+    if provider == "openai":
+        return analyze_with_openai(transkrip_lengkap, cfg)
 
     if provider == "nvidia":
         if not cfg.api_key_nvidia:

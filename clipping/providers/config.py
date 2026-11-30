@@ -12,7 +12,7 @@ DEFAULT_VLLM_BASE_URL = "http://127.0.0.1:8001"
 DEFAULT_LOCAL_MAX_TOKENS = 4096
 
 
-def normalize_base_url(value):
+def normalize_base_url(value, *, env_name="VLLM_BASE_URL"):
     """Return service root and API base; preserve a reverse proxy path prefix.
 
     Endpoints are operator-controlled (env/CLI), not per-job web input. Do not
@@ -45,7 +45,7 @@ def normalize_base_url(value):
         root = urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
         return root, root + "/v1"
     except (TypeError, ValueError):
-        raise ProviderConfigError("VLLM_BASE_URL harus URL http/https tanpa credentials/query; target metadata/link-local tidak diizinkan.") from None
+        raise ProviderConfigError(f"{env_name} harus URL http/https tanpa credentials/query; target metadata/link-local tidak diizinkan.") from None
 
 
 def _positive(value, name, *, integer=True):
@@ -62,6 +62,12 @@ def _positive(value, name, *, integer=True):
         raise ProviderConfigError(f"{name} harus angka positif{' bulat' if integer else ''}.") from None
 
 
+def _model_name(value, env_name):
+    if not isinstance(value, str) or not value.strip() or len(value) > 256 or any(ord(c) < 33 for c in value):
+        raise ProviderConfigError(f"{env_name} harus nama/alias model served yang valid (maksimum 256 karakter).")
+    return value
+
+
 def vllm_config_values(values=None, environ=None):
     values = values or {}
     env = os.environ if environ is None else environ
@@ -70,9 +76,7 @@ def vllm_config_values(values=None, environ=None):
         value = values.get(field)
         return env.get(key, default) if value is None else value
 
-    model = pick("vllm_model", "VLLM_MODEL", DEFAULT_VLLM_MODEL)
-    if not isinstance(model, str) or not model.strip() or len(model) > 256 or any(ord(c) < 33 for c in model):
-        raise ProviderConfigError("VLLM_MODEL harus nama/alias model served yang valid (maksimum 256 karakter).")
+    model = _model_name(pick("vllm_model", "VLLM_MODEL", DEFAULT_VLLM_MODEL), "VLLM_MODEL")
     root, _ = normalize_base_url(pick("vllm_base_url", "VLLM_BASE_URL", DEFAULT_VLLM_BASE_URL))
     context = pick("vllm_context_limit", "VLLM_CONTEXT_LIMIT", None)
     return dict(
@@ -82,4 +86,32 @@ def vllm_config_values(values=None, environ=None):
         local_max_tokens=_positive(pick("local_max_tokens", "VLLM_MAX_TOKENS", DEFAULT_LOCAL_MAX_TOKENS), "VLLM_MAX_TOKENS"),
         vllm_context_limit=None if context in (None, "") else _positive(context, "VLLM_CONTEXT_LIMIT"),
         vllm_timeout=_positive(pick("vllm_timeout", "VLLM_TIMEOUT", 900), "VLLM_TIMEOUT", integer=False),
+    )
+
+
+def openai_compat_config_values(values=None, environ=None):
+    """Generic OpenAI-compatible endpoint; no default endpoint or model."""
+    values = values or {}
+    env = os.environ if environ is None else environ
+
+    def pick(field, keys, default=None):
+        value = values.get(field)
+        if value is not None:
+            return value
+        for key in keys:
+            if env.get(key) not in (None, ""):
+                return env[key]
+        return default
+
+    model = _model_name(pick("openai_model", ("OPENAI_COMPAT_MODEL",)), "OPENAI_COMPAT_MODEL")
+    root, _ = normalize_base_url(
+        pick("openai_base_url", ("OPENAI_COMPAT_BASE_URL", "OPENAI_BASE_URL"), ""),
+        env_name="OPENAI_COMPAT_BASE_URL",
+    )
+    return dict(
+        openai_model=model,
+        openai_base_url=root,
+        api_key_openai_compat=pick("api_key_openai_compat", ("OPENAI_COMPAT_API_KEY", "OPENAI_API_KEY"), ""),
+        openai_max_tokens=_positive(pick("openai_max_tokens", ("OPENAI_COMPAT_MAX_TOKENS",), DEFAULT_LOCAL_MAX_TOKENS), "OPENAI_COMPAT_MAX_TOKENS"),
+        openai_timeout=_positive(pick("openai_timeout", ("OPENAI_COMPAT_TIMEOUT",), 900), "OPENAI_COMPAT_TIMEOUT", integer=False),
     )

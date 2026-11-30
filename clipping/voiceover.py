@@ -230,6 +230,16 @@ def generate_commentary_script(transcript_snippet: str, cfg, style="analysis", l
             )
         return script.strip().strip('"').strip()
 
+    if getattr(cfg, "ai_provider", "gemini") == "openai":
+        from clipping.providers.openai_compat import OpenAICompatibleProvider
+
+        prompt = get_commentary_prompt(transcript_snippet, style, language, length)
+        with OpenAICompatibleProvider.from_cfg(cfg) as provider:
+            script = provider.generate_text(
+                prompt, temperature=0.7, top_p=0.9, max_tokens=1024,
+            )
+        return script.strip().strip('"').strip()
+
     print(f"   🧠 Generating {style} commentary script via Gemini ({language}, {length})...")
     
     api_key = cfg.api_key_gemini

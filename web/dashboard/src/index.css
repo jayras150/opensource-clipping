@@ -413,11 +413,13 @@ html, body {
   text-transform: uppercase;
 }
 
-.badge-queued { background: var(--info-dim); color: var(--info); }
+.badge-queued,
+.badge-provisioning { background: var(--info-dim); color: var(--info); }
 .badge-downloading,
 .badge-transcribing,
 .badge-analyzing,
-.badge-rendering { background: var(--warning-dim); color: var(--warning); }
+.badge-rendering,
+.badge-running { background: var(--warning-dim); color: var(--warning); }
 .badge-completed { background: var(--success-dim); color: var(--success); }
 .badge-failed { background: var(--error-dim); color: var(--error); }
 .badge-cancelled { background: rgba(107, 114, 128, 0.15); color: var(--text-tertiary); }

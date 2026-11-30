@@ -3,6 +3,8 @@ import Dashboard from './pages/Dashboard'
 import NewJob from './pages/NewJob'
 import JobDetail from './pages/JobDetail'
 import Settings from './pages/Settings'
+import CloudJobs from './pages/CloudJobs'
+import CloudJobDetail from './pages/CloudJobDetail'
 
 function App() {
   const location = useLocation()
@@ -24,6 +26,10 @@ function App() {
             <span className="icon">➕</span>
             New Job
           </NavLink>
+          <NavLink to="/cloud" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+            <span className="icon">☁️</span>
+            Cloud Jobs
+          </NavLink>
           <NavLink to="/settings" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
             <span className="icon">⚙️</span>
             Settings
@@ -42,6 +48,8 @@ function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/new" element={<NewJob />} />
           <Route path="/job/:jobId" element={<JobDetail />} />
+          <Route path="/cloud" element={<CloudJobs />} />
+          <Route path="/cloud/:jobId" element={<CloudJobDetail />} />
           <Route path="/settings" element={<Settings />} />
         </Routes>
       </main>
