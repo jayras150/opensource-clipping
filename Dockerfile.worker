@@ -1,6 +1,7 @@
 # Base image: CUDA 12.4 runtime (python3 + ffmpeg).
 # Only the standalone worker runs here; no Node, uvicorn or web assets.
-FROM nvidia/cuda:12.4.1-cudnn9-runtime-ubuntu22.04
+# No -cudnn/-cudnn9 tag exists for 12.4.1; the cu124 PyTorch wheels bundle cuDNN.
+FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
