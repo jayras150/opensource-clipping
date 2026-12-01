@@ -62,11 +62,15 @@ def provider_factory():
                max_tokens=512, timeout=900):
         state = SimpleNamespace(requests=[], completions=[], remaining=deque(outcomes),
                                 time=0.0, delays=[])
+        # Retries replay the first outcome rather than exhausting the queue.
+        state.remaining_source = list(outcomes)
 
         def respond(request):
             state.requests.append(request)
             assert request.url.path.endswith("/v1/chat/completions"), str(request.url)
             state.completions.append(__import__("json").loads(request.content))
+            if not state.remaining:
+                state.remaining.append(state.remaining_source[0])
             outcome = state.remaining.popleft()
             if isinstance(outcome, Exception):
                 raise outcome
@@ -179,6 +183,8 @@ def test_retry_budget_is_bounded(provider_factory, schema):
 
 
 def test_timeout_becomes_provider_unavailable(provider_factory, schema):
+    # _generate retries timeouts within the attempt budget, so a single
+    # timeout is replayed for every attempt before giving up.
     state = provider_factory([httpx.ReadTimeout("slow")])
     with pytest.raises(ProviderUnavailableError):
         generate(state, schema)

@@ -13,8 +13,6 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 
-from ..config_adapter import job_output_dir
-
 router = APIRouter(tags=["files"])
 
 # Resolve absolute path to the project root (2 levels up from web/api/routes)

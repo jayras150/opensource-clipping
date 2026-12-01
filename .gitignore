@@ -39,6 +39,11 @@ logs/
 # YouTube Tracker local database
 youtube_tracker/*.sqlite3
 
+# Local scratch: isolated test deps, ad-hoc scripts, orchestrator runtime state
+.pytest_pkg/
+.tmp/
+orchestrator/jobs.json
+
 # AI assistant tooling & local graph cache
 .claude/
 .agents/
