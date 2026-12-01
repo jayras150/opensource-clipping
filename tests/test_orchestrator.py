@@ -351,3 +351,31 @@ def test_worker_env_prefers_scoped_openai_key():
         "OPENAI_API_KEY": "generic-key",
     })
     assert settings.worker_env["OPENAI_COMPAT_API_KEY"] == "scoped-key"
+
+
+def test_vast_create_instance_asks_for_cmd_runtype(monkeypatch):
+    from orchestrator import cloud as cloud_mod
+
+    sent = {}
+
+    class FakeResponse:
+        def read(self):
+            return b'{"new_contract": 1}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def fake_urlopen(request, timeout):
+        sent["body"] = json.loads(request.data)
+        return FakeResponse()
+
+    monkeypatch.setattr(cloud_mod.urllib.request, "urlopen", fake_urlopen)
+    cloud_mod.VastClient("key", "https://vast.example").create_instance(
+        "img", {"A": "b"}, offer_id="123"
+    )
+    # runtype=args runs the image CMD; the default launches sshd, which the
+    # CUDA runtime image lacks, so the worker never starts.
+    assert sent["body"]["runtype"] == "args"

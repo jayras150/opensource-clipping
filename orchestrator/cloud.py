@@ -63,6 +63,10 @@ class VastClient:
             "image": image,
             "env": env,
             "disk": float(disk_gb),
+            # Without runtype="args" Vast launches its SSH daemon and never runs
+            # the image CMD; the CUDA base image has no ssh binary, so the
+            # worker never boots and every job times out.
+            "runtype": "args",
         }
         if offer_id:
             payload["offer_id"] = offer_id
