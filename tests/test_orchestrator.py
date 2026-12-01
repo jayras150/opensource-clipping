@@ -334,6 +334,15 @@ def test_worker_env_forwards_openai_compat_only_when_configured():
     assert "VAST_API_KEY" not in env
 
 
+def test_provision_forwards_job_url_and_config_to_worker(env):
+    job = env["store"].create({}, url="https://youtu.be/abc")
+    env["cloud"].provision(job["id"], {"clips": 2, "ai_provider": "openai"}, "https://youtu.be/abc")
+    sent = env["vast"].created[-1]["env"]
+    assert sent["VAST_JOB_ID"] == job["id"]
+    assert sent["OSC_JOB_URL"] == "https://youtu.be/abc"
+    assert json.loads(sent["OSC_JOB_CONFIG"]) == {"clips": 2, "ai_provider": "openai"}
+
+
 def test_worker_env_prefers_scoped_openai_key():
     settings = load_settings({
         "OPENAI_COMPAT_BASE_URL": "https://gateway.example",

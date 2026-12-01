@@ -171,6 +171,12 @@ class Cloud:
         """Create the GPU instance for a job (blocking; call from a thread)."""
         env = dict(self.settings.worker_env)
         env["VAST_JOB_ID"] = job_id
+        if url:
+            env["OSC_JOB_URL"] = url
+        if config:
+            # Worker pipeline menyimpan konfigurasi ke file; kirim sebagai JSON
+            # inline agar instance tak perlu file tambahan di dalam container.
+            env["OSC_JOB_CONFIG"] = json.dumps(config)
         created = self.vast.create_instance(
             image=self.settings.vast_image,
             env=env,

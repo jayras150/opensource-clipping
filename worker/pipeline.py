@@ -92,6 +92,12 @@ def parse_args(argv=None):
 def load_job_config(path):
     if not path:
         return {}
+    if path.lstrip()[:1] in ("{", "["):
+        # Orchestrator mengirim config inline lewat env (OSC_JOB_CONFIG).
+        data = json.loads(path)
+        if not isinstance(data, dict):
+            raise ValueError("OSC_JOB_CONFIG harus berisi JSON object.")
+        return data
     with open(path, encoding="utf-8") as handle:
         data = json.load(handle)
     if not isinstance(data, dict):
