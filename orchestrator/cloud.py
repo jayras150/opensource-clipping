@@ -48,8 +48,13 @@ class VastClient:
                 "Accept": "application/json",
             },
         )
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
-            raw = response.read()
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                raw = response.read()
+        except urllib.error.HTTPError as exc:
+            # Vast answers with the useful reason in the body; HTTPError alone hides it.
+            detail = exc.read().decode(errors="replace")[:300]
+            raise RuntimeError(f"Vast.ai {method} {path} -> {exc.code}: {detail}") from exc
         return json.loads(raw) if raw else {}
 
     def create_instance(self, image: str, env: dict, offer_id: str | None = None,
@@ -58,8 +63,6 @@ class VastClient:
             "image": image,
             "env": env,
             "disk": float(disk_gb),
-            "runtype": "args",
-            "onstart": "cd /app && bash /app/worker/on-start.sh",
         }
         if offer_id:
             payload["offer_id"] = offer_id
