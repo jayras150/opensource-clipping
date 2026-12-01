@@ -1,0 +1,70 @@
+# VPS deployment: dashboard (built by Vite) + FastAPI backend + orchestrator.
+#
+# The orchestrator runs on the host under systemd (osc-orchestrator, :8000);
+# nginx reaches it through the docker bridge gateway so a single TLS vhost in
+# front of hookclip.pro serves the whole app.
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: osc-backend
+    restart: unless-stopped
+    environment:
+      # Only what the API needs; secrets stay on the host in /srv/opensource-clipping/.env
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY:-}
+      - PEXELS_API_KEY=${PEXELS_API_KEY:-}
+      - OPENAI_COMPAT_BASE_URL=${OPENAI_COMPAT_BASE_URL:-}
+      - OPENAI_COMPAT_API_KEY=${OPENAI_COMPAT_API_KEY:-}
+      - OPENAI_COMPAT_MODEL=${OPENAI_COMPAT_MODEL:-}
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - HF_TOKEN=${HF_TOKEN:-}
+      - MAX_CONCURRENT_JOBS=${MAX_CONCURRENT_JOBS:-1}
+      - APP_TIMEZONE=${APP_TIMEZONE:-UTC}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - ./uploads:/app/uploads
+      - ./outputs:/app/outputs
+      - ./custom_fonts:/app/custom_fonts
+
+  dashboard:
+    build:
+      context: ./web/dashboard
+      dockerfile: Dockerfile.vps
+    container_name: osc-dashboard
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    container_name: osc-nginx
+    restart: unless-stopped
+    depends_on:
+      - backend
+      - dashboard
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-hookclip.pro}
+    extra_hosts:
+      # Reach the host-side orchestrator (systemd, 127.0.0.1:8000).
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./deploy/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./deploy/certbot-www:/var/www/certbot
+    command: ["nginx", "-g", "daemon off;"]
+
+  certbot:
+    image: certbot/certbot:latest
+    container_name: osc-certbot
+    restart: unless-stopped
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt
+      - ./deploy/certbot-www:/var/www/certbot
+    entrypoint: sh
+    command:
+      - -c
+      - >
+        certbot renew --webroot -w /var/www/certbot --quiet
+        && sleep 12h || sleep 12h
