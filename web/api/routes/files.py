@@ -13,6 +13,8 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 
+from ..config_adapter import job_output_dir
+
 router = APIRouter(tags=["files"])
 
 # Resolve absolute path to the project root (2 levels up from web/api/routes)
@@ -20,6 +22,8 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..
 
 UPLOAD_DIR = os.path.join(PROJECT_ROOT, "uploads")
 OUTPUTS_DIR = os.path.join(PROJECT_ROOT, "outputs")
+# Same fallback root as config_adapter.job_output_dir (bind mounts can be unwritable).
+OUTPUTS_FALLBACK_DIR = os.environ.get("OSC_OUTPUT_FALLBACK_DIR", "/tmp/osc-outputs")
 
 # Max upload size: 2GB
 MAX_UPLOAD_SIZE = 2 * 1024 * 1024 * 1024
@@ -33,6 +37,13 @@ def _output_path(job_id: str, filename: str | None = None) -> Path:
     job_dir = (root / job_id).resolve()
     if job_dir.parent != root:
         raise HTTPException(status_code=400, detail="Invalid job output directory")
+    if not job_dir.is_dir():
+        # Jobs render into the fallback root when the outputs mount is unwritable.
+        fallback_root = Path(OUTPUTS_FALLBACK_DIR).resolve()
+        fallback = (fallback_root / job_id).resolve()
+        if fallback.parent != fallback_root:
+            raise HTTPException(status_code=400, detail="Invalid job output directory")
+        job_dir = fallback
     if filename is None:
         return job_dir
     if not filename or filename in {".", ".."} or any(ch in filename for ch in '/\\:\x00'):

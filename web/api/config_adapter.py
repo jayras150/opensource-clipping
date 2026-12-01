@@ -47,6 +47,31 @@ from clipping.config import (
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
+def job_output_dir(job_id: str) -> str:
+    """Create the per-job output directory, falling back to a writable temp root.
+
+    Bind mounts with root ownership (or read-only mounts) make the project
+    outputs directory unwritable for the API user; /tmp always works.
+    """
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", job_id):
+        raise ValueError("Invalid job ID")
+    primary = os.path.abspath(os.path.join(PROJECT_ROOT, "outputs", job_id))
+    if Path(primary).resolve().parent != (PROJECT_ROOT / "outputs").resolve():
+        raise ValueError("Job output path is outside the outputs directory")
+    fallback_root = os.environ.get("OSC_OUTPUT_FALLBACK_DIR", "/tmp/osc-outputs")
+    for directory in (primary, os.path.abspath(os.path.join(fallback_root, job_id))):
+        try:
+            os.makedirs(directory, exist_ok=True)
+            probe = os.path.join(directory, ".write-probe")
+            with open(probe, "w", encoding="utf-8"):
+                pass
+            os.remove(probe)
+            return directory
+        except OSError:
+            continue
+    raise OSError(f"Output directory tidak dapat ditulis: {primary}")
+
+
 def resolve_upload_path(filename: str) -> str:
     """Resolve an uploaded basename without permitting paths or symlink escapes."""
     if not filename or filename in {".", ".."} or any(ch in filename for ch in '/\\:\x00'):
@@ -88,10 +113,7 @@ def build_config_from_payload(
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", job_id):
         raise ValueError("Invalid job ID")
     base_dir = str(PROJECT_ROOT)
-    outputs_dir = os.path.abspath(os.path.join(base_dir, "outputs", job_id))
-    if Path(outputs_dir).resolve().parent != (PROJECT_ROOT / "outputs").resolve():
-        raise ValueError("Job output path is outside the outputs directory")
-    os.makedirs(outputs_dir, exist_ok=True)
+    outputs_dir = job_output_dir(job_id)
     font_dir = os.path.abspath(os.path.join(base_dir, "custom_fonts"))
     os.makedirs(font_dir, exist_ok=True)
 

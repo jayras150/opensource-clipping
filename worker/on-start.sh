@@ -64,8 +64,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The primary output dir can be an unwritable mount (root-owned volume);
+# fall back to a temp dir rather than failing the whole job.
+if ! mkdir -p "$OUTPUT_DIR" 2>/dev/null || ! [ -w "$OUTPUT_DIR" ]; then
+  FALLBACK_DIR="${OSC_OUTPUT_FALLBACK_DIR:-/tmp/osc-outputs}/${JOB_ID}"
+  echo "[worker] ${OUTPUT_DIR} tidak dapat ditulis; fallback ke ${FALLBACK_DIR}" >&2
+  mkdir -p "$FALLBACK_DIR"
+  OUTPUT_DIR="$FALLBACK_DIR"
+fi
+export OSC_OUTPUT_DIR="$OUTPUT_DIR"
+
 echo "[worker] job=${JOB_ID} output=${OUTPUT_DIR}"
-mkdir -p "$OUTPUT_DIR"
 
 report running 5 "Worker mulai untuk job ${JOB_ID}."
 

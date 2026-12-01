@@ -1,6 +1,7 @@
 """API contract regressions across job lifecycle, SSE, uploads and media serving."""
 
 import json
+import os
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -129,3 +130,26 @@ def test_uploads_do_not_overwrite_and_failed_uploads_are_removed(api, monkeypatc
     monkeypatch.setattr(files, "MAX_UPLOAD_SIZE", 1)
     assert client.post("/api/upload", files={"file": ("large.webm", b"too large", "video/webm")}).status_code == 413
     assert sorted(path.read_bytes() for path in (root / "uploads").iterdir()) == [b"one", b"two"]
+
+
+def test_unwritable_outputs_mount_falls_back_to_temp_root(api, monkeypatch):
+    client, root, _ = api
+    monkeypatch.setenv("OSC_OUTPUT_FALLBACK_DIR", str(root / "fallback"))
+    monkeypatch.setattr(files, "OUTPUTS_FALLBACK_DIR", str(root / "fallback"))
+    # Simulate a root-owned mount: outputs exists but cannot be created into.
+    monkeypatch.setattr(config_adapter.os, "makedirs", _deny_outputs_only)
+
+    job_id = "jobfallback01"
+    outputs_dir = config_adapter.job_output_dir(job_id)
+    assert Path(outputs_dir) == root / "fallback" / job_id
+    (Path(outputs_dir) / "clip.mp4").write_bytes(b"clip")
+    assert client.get(f"/api/outputs/{job_id}/clip.mp4").content == b"clip"
+
+
+def _deny_outputs_only(path, *args, **kwargs):
+    if "outputs" in Path(path).parts:
+        raise PermissionError(13, "Permission denied", path)
+    return _real_makedirs(path, *args, **kwargs)
+
+
+_real_makedirs = os.makedirs
